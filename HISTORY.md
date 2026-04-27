@@ -1,137 +1,244 @@
-Тестовое задание на позицию junior backend разработчика
+# HISTORY.md
 
+This file contains a readable summary of the LLM-assisted work performed for the test assignment.
 
-1. Описание задачи
+The original interaction happened in ChatGPT/Codex. The extension did not provide a direct export button, so the conversation was summarized manually while preserving the relevant decisions, prompts, and outcomes.
 
+## 2026-04-27 - Repository Instructions
 
-Суть задачи
-Реализовать фичу в уже существующем проекте. 
+### User Request
 
+The user provided the original junior backend developer test assignment and asked to write `AGENTS.md` for this repository.
 
+Additional instruction:
 
+> In the end of every response, include a Conventional Commits commit description.
 
+### Assistant Work
 
-Описание существующего проекта
-Существует медицинская информационная система, включающая в себя несколько модулей.
+Codex inspected the repository structure:
 
-Вам дается исходный код проекта, который представляет собой API модуля трекера задач. В нём уже реализованы возможности создания, редактирования, удаления и просмотра задач (получение задачи по ID и получение списка задач). 
+- Go API service
+- `cmd/api/main.go`
+- `internal/domain/task`
+- `internal/usecase/task`
+- `internal/repository/postgres`
+- `internal/transport/http`
+- `migrations/0001_create_tasks.up.sql`
+- `README.md`
 
-Через этот модуль врачи могут ставить себе рабочие задачи: провести операцию, связаться с клиентом, сделать обход пациентов и так далее.
+Codex wrote `AGENTS.md` with project-specific instructions:
 
+- architecture boundaries
+- recurrence feature guidance
+- migration and OpenAPI update rules
+- test and validation commands
+- `HISTORY.md` requirement
+- final response format
+- Conventional Commits requirement
 
+### Result
 
-Концептуальное изображение формы для создания задачи
+Committed as:
 
-Концептуальное изображение формы для создания задачи
+```text
+docs(agents): add project workflow instructions
+```
 
+## 2026-04-27 - Recurrence Design Discussion
 
-Исходный код модуля трекера задач - https://github.com/medods/test-task-for-junior-backend-developer.
+### User Request
 
+The user asked for an implementation plan for the recurring tasks feature.
 
+### Initial Assistant Proposal
 
+Codex proposed generating concrete task occurrences at creation time instead of introducing a background scheduler.
 
+Proposed base idea:
 
-Что нужно сделать?
-Задача: добавить возможность задавать настройки периодичности задачи.
+- add a planned execution date field
+- keep non-recurring task creation backward compatible
+- accept optional recurrence settings
+- validate and expand recurrence rules in the usecase layer
+- insert generated task occurrences transactionally
+- document all assumptions in `README.md`
 
+### User Feedback
 
+The user argued that a technical API like `daily/monthly/specific/even` is not ideal from a UX/UI perspective.
 
-Описание: 
+The user proposed a more natural UI model inspired by Google Tasks and calendar products:
 
-Многие задачи для персонала периодические. Кому-то необходимо выполнять ежедневный обзвон пациентов, кто-то по чётным дням занимается формированием отчетности, а кто-то проводит еженедельные инвентаризации. 
+- repeat every `N`
+- choose unit: days, weeks, months, years
+- choose time
+- choose start time/date
+- choose when repetition ends:
+  - never
+  - on a date
+  - after a number of repetitions
+- add good defaults for fast task creation
+- add quick preset buttons:
+  - daily
+  - monthly
+  - even days
+  - odd days
 
-Необходимо дать возможность пользователю определять периодичность задачи и сделать так, чтобы задачи в трекере создавались с учетом этих настроек.
+### Revised Assistant Proposal
 
-Типы задач по периодичности:
+Codex agreed with following the spirit of the assignment and proposed a backend contract closer to recurrence rules:
 
-ежедневные (каждый n-й день),
+- `frequency`: `day`, `week`, `month`, `year`, `specific_dates`, `month_day_parity`
+- `interval`
+- `due_at`
+- `month_day`
+- `parity`
+- `dates`
+- `ends`
 
-ежемесячные - задачи на каждое определенное число месяца (от 1 до 30),
+Important product decision:
 
-на конкретные даты — задачи создаются только на указанные даты,
+- the API creates concrete task occurrences immediately
+- there is no background scheduler in this version
+- `never` is supported by generating a bounded number of future tasks instead of infinite tasks
 
-четные/нечетные дни месяца - задачи создаются либо только на четные числа, либо только на нечетные.
+## 2026-04-27 - Implementation
 
+### User Request
 
+The user asked Codex to proceed with implementation and explicitly allowed Codex to create real git commits independently.
 
-Концептуальный пример реализованной фичи (не воспринимать как четкое описание результата)
+Additional instruction:
 
-Концептуальный пример реализованной фичи (не воспринимать как четкое описание результата)
+> Make conventional commits yourself in git as the work progresses. Before every commit, run tests and linter.
 
+### Implemented Architecture
 
-⚠️ Ваша задача — не просто написать код, а реализовать фичу, которая закроет потребности клиента. 
+Codex implemented recurring task creation across the existing layers:
 
-Подумайте, как это сделать наилучшим образом. Продумайте все возможные варианты использования и реализуйте ваше решение так, как считаете нужным/правильным.
+- domain model
+- usecase ports
+- usecase service
+- recurrence expansion logic
+- PostgreSQL repository
+- HTTP DTOs and handlers
+- initial migration
 
+### Key Technical Decisions
 
+Recurring tasks are stored as generated task occurrences.
 
+Each generated occurrence:
 
+- has its own task row
+- has a concrete `due_at`
+- shares a `recurrence_series_id` with the rest of the generated series
+- has status `new` by default unless another status is provided
 
-2. Результат
-В качестве результата пришлите ссылку на репозиторий с выполненным тестовым заданием.
+The usecase layer owns recurrence validation and date generation.
 
+The PostgreSQL repository owns persistence and inserts recurring occurrences in one transaction through `CreateMany`.
 
+### Supported Recurrence Rules
 
-Важно!  ⚠️
-В репозитории обязательно должен присутствовать файл HISTORY.md с экспортированными историями бесед с LLM’ками.
-Без этого файла - тестовое проверяться не будет.
+The implementation supports:
 
+- every N days
+- every N weeks
+- every N months
+- every N years
+- selected monthly day from 1 to 30
+- specific dates
+- even days of month
+- odd days of month
+- ending after N occurrences
+- ending on a date
+- ending with `never`, bounded to a maximum number of generated occurrences
 
+### Safety Limit
 
+The maximum number of generated occurrences is limited to `366`.
 
+This prevents accidental unbounded task generation while still allowing useful real-world schedules for the test assignment.
 
-Комментарии к заданию
-В этом задании мы намеренно не детализируем все требования до уровня пошагового ТЗ.
-Нам важно увидеть, как вы самостоятельно спроектируете решение: какие сценарии учтёте, какие ограничения заложите и как обоснуете свои решения.
+### Result
 
-Вы можете и должны делать разумные предположения там, где требования не определены явно. Такие предположения нужно коротко описать в README.md.
+Committed as:
 
+```text
+feat(tasks): implement recurring task creation
+```
 
+## 2026-04-27 - Tests
 
-Что мы хотим оценить
+### Assistant Work
 
- умение работать с существующим кодом; 
+Codex added unit tests for recurrence generation in `internal/usecase/task/recurrence_test.go`.
 
- умение проектировать новую функциональность; 
+Covered cases:
 
- качество принятых технических решений; 
+- every second day
+- weekly recurrence
+- monthly recurrence on day 30, skipping February
+- sorting specific dates
+- rejecting duplicate specific dates
+- even days of month
+- yearly recurrence
+- invalid repeat count
 
- внимание к граничным случаям; 
+### Validation Before Commit
 
- ясность оформления и аргументации.
+Codex ran:
 
+```bash
+go test ./...
+go vet ./...
+```
 
+### Result
 
-ℹ️ Мы поощряем использование LLM в разработке
+Committed as:
 
-Вы можете использовать абсолютно любые инструменты для выполнения задания, в том числе и LLM.
+```text
+test(tasks): cover recurrence date generation
+```
 
+## 2026-04-27 - API Payload Cleanup
 
+### Assistant Work
 
-Желаем вам успехов в выполнении тестового задания ❤️
+Codex noticed that using one mutation DTO for both create and update allowed `recurrence` in `PUT /api/v1/tasks/{id}` even though editing a whole recurrence series was not implemented.
 
-напиши agents.md для этого проекта
-в конце каждого ответа обязательно должно быть описание коммита по conventional commits
+Codex split request DTOs:
 
-пример agents.md другого проекта:
-# AGENTS.md
-=======================================================================================================================================================
+- `createTaskDTO` supports `recurrence`
+- `updateTaskDTO` does not support `recurrence`
 
-Готово: написал [AGENTS.md](c:/1projects/test-task-for-junior-backend-developer/AGENTS.md) под этот Go-проект и тестовое задание.
+Because JSON decoding rejects unknown fields, `PUT` now cleanly rejects accidental `recurrence` payloads.
 
-Что добавлено:
-- назначение проекта и структура репозитория;
-- правила работы по слоям `domain/usecase/repository/http`;
-- рекомендации по проектированию периодичности задач;
-- требования к миграциям, OpenAPI и README;
-- проверки `go test ./...`, `go vet ./...`, Docker Compose;
-- напоминание про обязательный `HISTORY.md`;
-- правило для финального ответа с Conventional Commits.
+### Validation Before Commit
 
-Проверки: прочитал итоговый `AGENTS.md` и проверил `git status --short`. Тесты не запускал, потому что изменялась только документация.
+Codex ran:
 
-TL;DR: `AGENTS.md` заполнен инструкциями для разработки фичи периодических задач в этом проекте.
+```bash
+go test ./...
+go vet ./...
+```
 
-Commit: docs(agents): add project workflow instructions
+### Result
 
-=======================================================================================================================================================
+Committed as:
+
+```text
+fix(tasks): restrict recurrence payload to creation
+```
+
+## Current Notes
+
+Remaining work after this history cleanup:
+
+- update `README.md` with recurrence contract and assumptions
+- update `internal/transport/http/docs/openapi.json`
+- run final validation
+- create final documentation commit
