@@ -31,13 +31,33 @@ func (h *TaskHandler) Create(w http.ResponseWriter, r *http.Request) {
 		Title:       req.Title,
 		Description: req.Description,
 		Status:      req.Status,
+		DueAt:       req.DueAt,
+		Recurrence:  newRecurrenceInput(req.Recurrence),
 	})
 	if err != nil {
 		writeUsecaseError(w, err)
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, newTaskDTO(created))
+	if created.Recurring {
+		response := make([]taskDTO, 0, len(created.Tasks))
+		for i := range created.Tasks {
+			response = append(response, newTaskDTO(&created.Tasks[i]))
+		}
+
+		writeJSON(w, http.StatusCreated, createTasksDTO{
+			Items: response,
+			Count: len(response),
+		})
+		return
+	}
+
+	if len(created.Tasks) == 0 {
+		writeError(w, http.StatusInternalServerError, errors.New("created task result is empty"))
+		return
+	}
+
+	writeJSON(w, http.StatusCreated, newTaskDTO(&created.Tasks[0]))
 }
 
 func (h *TaskHandler) GetByID(w http.ResponseWriter, r *http.Request) {
@@ -73,6 +93,7 @@ func (h *TaskHandler) Update(w http.ResponseWriter, r *http.Request) {
 		Title:       req.Title,
 		Description: req.Description,
 		Status:      req.Status,
+		DueAt:       req.DueAt,
 	})
 	if err != nil {
 		writeUsecaseError(w, err)
@@ -139,6 +160,25 @@ func decodeJSON(r *http.Request, dst any) error {
 	}
 
 	return nil
+}
+
+func newRecurrenceInput(dto *taskRecurrenceDTO) *taskusecase.RecurrenceInput {
+	if dto == nil {
+		return nil
+	}
+
+	return &taskusecase.RecurrenceInput{
+		Frequency: taskusecase.Frequency(dto.Frequency),
+		Interval:  dto.Interval,
+		MonthDay:  dto.MonthDay,
+		Parity:    taskusecase.Parity(dto.Parity),
+		Dates:     dto.Dates,
+		Ends: taskusecase.RecurrenceEndInput{
+			Mode:  taskusecase.EndMode(dto.Ends.Mode),
+			Date:  dto.Ends.Date,
+			Count: dto.Ends.Count,
+		},
+	}
 }
 
 func writeUsecaseError(w http.ResponseWriter, err error) {

@@ -21,27 +21,66 @@ func NewService(repo Repository) *Service {
 	}
 }
 
-func (s *Service) Create(ctx context.Context, input CreateInput) (*taskdomain.Task, error) {
+func (s *Service) Create(ctx context.Context, input CreateInput) (*CreateResult, error) {
 	normalized, err := validateCreateInput(input)
 	if err != nil {
 		return nil, err
 	}
 
-	model := &taskdomain.Task{
+	now := s.now().UTC()
+	dueAt := normalized.DueAt
+	if dueAt != nil {
+		normalizedDueAt := normalizeOccurrenceTime(*dueAt)
+		dueAt = &normalizedDueAt
+	}
+
+	model := taskdomain.Task{
 		Title:       normalized.Title,
 		Description: normalized.Description,
 		Status:      normalized.Status,
+		DueAt:       dueAt,
+		CreatedAt:   now,
+		UpdatedAt:   now,
 	}
-	now := s.now()
-	model.CreatedAt = now
-	model.UpdatedAt = now
 
-	created, err := s.repo.Create(ctx, model)
+	if normalized.Recurrence != nil {
+		start := now.Add(time.Hour).Truncate(time.Minute).UTC()
+		if dueAt != nil {
+			start = *dueAt
+		}
+
+		dueDates, err := expandRecurrence(start, *normalized.Recurrence)
+		if err != nil {
+			return nil, err
+		}
+
+		seriesID, err := newRecurrenceSeriesID(now)
+		if err != nil {
+			return nil, err
+		}
+
+		models := make([]taskdomain.Task, 0, len(dueDates))
+		for _, dueDate := range dueDates {
+			item := model
+			item.DueAt = &dueDate
+			item.RecurrenceSeriesID = &seriesID
+			models = append(models, item)
+		}
+
+		created, err := s.repo.CreateMany(ctx, models)
+		if err != nil {
+			return nil, err
+		}
+
+		return &CreateResult{Tasks: created, Recurring: true}, nil
+	}
+
+	created, err := s.repo.Create(ctx, &model)
 	if err != nil {
 		return nil, err
 	}
 
-	return created, nil
+	return &CreateResult{Tasks: []taskdomain.Task{*created}}, nil
 }
 
 func (s *Service) GetByID(ctx context.Context, id int64) (*taskdomain.Task, error) {
@@ -67,6 +106,7 @@ func (s *Service) Update(ctx context.Context, id int64, input UpdateInput) (*tas
 		Title:       normalized.Title,
 		Description: normalized.Description,
 		Status:      normalized.Status,
+		DueAt:       normalized.DueAt,
 		UpdatedAt:   s.now(),
 	}
 
@@ -119,6 +159,11 @@ func validateUpdateInput(input UpdateInput) (UpdateInput, error) {
 
 	if !input.Status.Valid() {
 		return UpdateInput{}, fmt.Errorf("%w: invalid status", ErrInvalidInput)
+	}
+
+	if input.DueAt != nil {
+		normalizedDueAt := normalizeOccurrenceTime(*input.DueAt)
+		input.DueAt = &normalizedDueAt
 	}
 
 	return input, nil
