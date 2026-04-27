@@ -234,11 +234,35 @@ Committed as:
 fix(tasks): restrict recurrence payload to creation
 ```
 
+## 2026-04-27 - Documentation
+
+### Assistant Work
+
+Codex updated public documentation for the recurrence feature:
+
+- expanded `README.md`
+- documented the task model
+- documented recurrence examples
+- documented validation rules and assumptions
+- updated OpenAPI from version `1.0.0` to `1.1.0`
+- added schemas for recurrence requests and generated occurrence responses
+
+### Documented Product Assumptions
+
+The documentation now states:
+
+- recurrence creates concrete task occurrences immediately
+- the service does not run a background scheduler
+- `never` is bounded to `366` generated occurrences
+- `PUT /api/v1/tasks/{id}` updates one task only and does not accept `recurrence`
+- monthly day values are limited to `1..30`
+- impossible month days are skipped
+- generated occurrences share one `recurrence_series_id`
+
 ## Current Notes
 
-Remaining work after this history cleanup:
+Remaining work after this documentation update:
 
-- update `README.md` with recurrence contract and assumptions
-- update `internal/transport/http/docs/openapi.json`
 - run final validation
 - create final documentation commit
+- inspect final git status and log

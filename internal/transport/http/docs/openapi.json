@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Task Service API",
-    "version": "1.0.0",
-    "description": "CRUD API for tasks built with clean architecture."
+    "version": "1.1.0",
+    "description": "CRUD API for tasks with recurring task occurrence generation."
   },
   "servers": [
     {
@@ -37,21 +37,69 @@
       },
       "post": {
         "tags": ["Tasks"],
-        "summary": "Create task",
+        "summary": "Create task or recurring task occurrences",
+        "description": "Creates one task when recurrence is omitted. Creates concrete task occurrences when recurrence is provided.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/CreateTaskRequest" }
+              "schema": { "$ref": "#/components/schemas/CreateTaskRequest" },
+              "examples": {
+                "single": {
+                  "summary": "Single task",
+                  "value": {
+                    "title": "Prepare release",
+                    "description": "Collect release notes and check migrations",
+                    "status": "new",
+                    "due_at": "2026-05-01T09:00:00+03:00"
+                  }
+                },
+                "daily": {
+                  "summary": "Every second day",
+                  "value": {
+                    "title": "Daily patient calls",
+                    "description": "Check post-operation patients",
+                    "due_at": "2026-05-01T09:00:00+03:00",
+                    "recurrence": {
+                      "frequency": "day",
+                      "interval": 2,
+                      "ends": {
+                        "mode": "after_count",
+                        "count": 5
+                      }
+                    }
+                  }
+                },
+                "monthDayParity": {
+                  "summary": "Even month days",
+                  "value": {
+                    "title": "Prepare reports on even days",
+                    "due_at": "2026-05-01T09:00:00+03:00",
+                    "recurrence": {
+                      "frequency": "month_day_parity",
+                      "parity": "even",
+                      "ends": {
+                        "mode": "after_count",
+                        "count": 6
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         },
         "responses": {
           "201": {
-            "description": "Created task",
+            "description": "Created task or generated task occurrences",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Task" }
+                "schema": {
+                  "oneOf": [
+                    { "$ref": "#/components/schemas/Task" },
+                    { "$ref": "#/components/schemas/CreateTasksResponse" }
+                  ]
+                }
               }
             }
           },
@@ -85,7 +133,8 @@
       },
       "put": {
         "tags": ["Tasks"],
-        "summary": "Update task",
+        "summary": "Update task occurrence",
+        "description": "Updates one concrete task. Editing the whole recurrence series is not supported.",
         "parameters": [
           {
             "name": "id",
@@ -117,7 +166,7 @@
       },
       "delete": {
         "tags": ["Tasks"],
-        "summary": "Delete task",
+        "summary": "Delete task occurrence",
         "parameters": [
           {
             "name": "id",
@@ -156,6 +205,7 @@
       "CreateTaskRequest": {
         "type": "object",
         "required": ["title"],
+        "additionalProperties": false,
         "properties": {
           "title": {
             "type": "string",
@@ -166,15 +216,23 @@
             "example": "Collect release notes and check migrations"
           },
           "status": {
+            "$ref": "#/components/schemas/TaskStatus"
+          },
+          "due_at": {
             "type": "string",
-            "enum": ["new", "in_progress", "done"],
-            "example": "new"
+            "format": "date-time",
+            "nullable": true,
+            "example": "2026-05-01T09:00:00+03:00"
+          },
+          "recurrence": {
+            "$ref": "#/components/schemas/Recurrence"
           }
         }
       },
       "UpdateTaskRequest": {
         "type": "object",
         "required": ["title", "status"],
+        "additionalProperties": false,
         "properties": {
           "title": {
             "type": "string",
@@ -185,9 +243,13 @@
             "example": "Collect release notes and check migrations"
           },
           "status": {
+            "$ref": "#/components/schemas/TaskStatus"
+          },
+          "due_at": {
             "type": "string",
-            "enum": ["new", "in_progress", "done"],
-            "example": "in_progress"
+            "format": "date-time",
+            "nullable": true,
+            "example": "2026-05-01T09:00:00+03:00"
           }
         }
       },
@@ -201,19 +263,111 @@
             "example": "Collect release notes and check migrations"
           },
           "status": {
+            "$ref": "#/components/schemas/TaskStatus"
+          },
+          "due_at": {
             "type": "string",
-            "enum": ["new", "in_progress", "done"],
-            "example": "new"
+            "format": "date-time",
+            "nullable": true,
+            "example": "2026-05-01T06:00:00Z"
+          },
+          "recurrence_series_id": {
+            "type": "string",
+            "nullable": true,
+            "example": "rec_1770000000000000000_ab12cd34ef56ab78"
           },
           "created_at": {
             "type": "string",
             "format": "date-time",
-            "example": "2026-03-24T00:00:00Z"
+            "example": "2026-04-27T09:00:00Z"
           },
           "updated_at": {
             "type": "string",
             "format": "date-time",
-            "example": "2026-03-24T00:00:00Z"
+            "example": "2026-04-27T09:00:00Z"
+          }
+        }
+      },
+      "CreateTasksResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Task" }
+          },
+          "count": {
+            "type": "integer",
+            "example": 5
+          }
+        }
+      },
+      "TaskStatus": {
+        "type": "string",
+        "enum": ["new", "in_progress", "done"],
+        "example": "new"
+      },
+      "Recurrence": {
+        "type": "object",
+        "required": ["frequency"],
+        "additionalProperties": false,
+        "properties": {
+          "frequency": {
+            "type": "string",
+            "enum": ["day", "week", "month", "year", "specific_dates", "month_day_parity"],
+            "example": "day"
+          },
+          "interval": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "example": 2
+          },
+          "month_day": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30,
+            "example": 30
+          },
+          "parity": {
+            "type": "string",
+            "enum": ["even", "odd"],
+            "example": "even"
+          },
+          "dates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "example": ["2026-05-01T09:00:00+03:00", "2026-05-09T09:00:00+03:00"]
+          },
+          "ends": {
+            "$ref": "#/components/schemas/RecurrenceEnd"
+          }
+        }
+      },
+      "RecurrenceEnd": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": ["after_count", "on_date", "never"],
+            "default": "after_count",
+            "example": "after_count"
+          },
+          "date": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2026-12-31T23:59:59+03:00"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 366,
+            "default": 10,
+            "example": 10
           }
         }
       },
