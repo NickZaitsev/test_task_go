@@ -6,12 +6,19 @@ import (
 	taskdomain "example.com/taskservice/internal/domain/task"
 )
 
-type taskMutationDTO struct {
+type createTaskDTO struct {
 	Title       string             `json:"title"`
 	Description string             `json:"description"`
 	Status      taskdomain.Status  `json:"status"`
 	DueAt       *time.Time         `json:"due_at"`
 	Recurrence  *taskRecurrenceDTO `json:"recurrence"`
+}
+
+type updateTaskDTO struct {
+	Title       string            `json:"title"`
+	Description string            `json:"description"`
+	Status      taskdomain.Status `json:"status"`
+	DueAt       *time.Time        `json:"due_at"`
 }
 
 type taskDTO struct {
